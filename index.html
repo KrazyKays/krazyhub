@@ -37,18 +37,26 @@
     }
 
     .card {
-      display: block;
+      --accent: #58a6ff;
+      display: flex;
+      flex-direction: column;
       padding: 22px;
       background: #161b22;
       border: 1px solid #30363d;
+      border-top: 3px solid var(--accent);
       border-radius: 12px;
       color: inherit;
       text-decoration: none;
       transition: border-color 0.2s, transform 0.2s;
     }
 
-    .card:hover {
-      border-color: #58a6ff;
+    .card[hidden] {
+      display: none;
+    }
+
+    .card:hover,
+    .card:focus-visible {
+      border-color: var(--accent);
       transform: translateY(-3px);
     }
 
@@ -62,6 +70,17 @@
     .card h2 {
       font-size: 18px;
       margin: 0;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
+    .badge {
+      padding: 2px 8px;
+      border: 1px solid var(--accent);
+      border-radius: 999px;
+      color: var(--accent);
+      font-size: 12px;
+      white-space: nowrap;
     }
 
     .icon {
@@ -81,20 +100,33 @@
       text-transform: uppercase;
     }
 
+    .meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: 22px;
+      margin-bottom: 14px;
+    }
+
     .card .updated {
-      display: block;
       color: #8b949e;
       font-size: 13px;
-      margin-bottom: 18px;
     }
 
-    .card p {
-      color: #8b949e;
-      margin: 0 0 18px;
+    .card .description {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 3;
+      overflow: hidden;
+      margin: 0 0 12px;
+      font-size: 14px;
+      line-height: 1.45;
     }
 
-    .card span {
-      color: #58a6ff;
+    .card .action {
+      margin-top: auto;
+      color: var(--accent);
       font-size: 14px;
     }
 
@@ -143,29 +175,57 @@
   // Configuration
   const username = "krazykays";
 
+  // Le titre, la description, l'icône et la couleur (theme-color) sont lus
+  // dans la page de chaque projet. Ici, on peut ajouter :
+  // - description : utilisée si la page du projet n'en fournit pas ;
+  // - color : remplace theme-color s'il est absent ou peu visible sur la carte.
   const projects = [
-    "kattak",
-    "krazydartapp",
-    "ktyper",
-    "krazymap",
-    "krazyverse",
-    "krazygrid",
-    "krazytroopers",
-    "krazyboard",
-    "krazystory",
-    "krazyrpg",
-    "krazyidle",
-    "krazyspell"
+    {
+      id: "kattak",
+      color: "#f0524a",
+      description: "Ramassez des pépites dans l'arène et invoquez des compagnons animaux aux pouvoirs variés."
+    },
+    { id: "krazydartapp", color: "#35c4e8" },
+    {
+      id: "ktyper",
+      color: "#f5b82e",
+      description: "Tapez les mots qui flottent dans le ciel pour gagner de l'Essence et invoquer des créatures."
+    },
+    { id: "krazymap", color: "#4d9bf0" },
+    { id: "krazyverse", color: "#d9a066" },
+    {
+      id: "krazygrid",
+      color: "#f472b6",
+      description: "Un roguelite de formes géométriques, de pièces et de casse-têtes."
+    },
+    {
+      id: "krazytroopers",
+      color: "#7fae5a",
+      description: "Recrutez une escouade, équipez-la et menez-la au combat."
+    },
+    { id: "krazyboard", color: "#ff8a5c" },
+    {
+      id: "krazystory",
+      color: "#2dd4a7",
+      description: "L'aide-mémoire d'un web novel : personnages, univers et chronologie."
+    },
+    { id: "krazyrpg", color: "#5fc94f" },
+    { id: "krazyidle", color: "#a78bfa" },
+    {
+      id: "krazyspell",
+      color: "#f59331",
+      description: "Incarnez un mage et défendez sa tour contre des hordes de monstres."
+    }
   ];
+
+  const DAY = 24 * 60 * 60 * 1000;
+  const NEW_DAYS = 30;
+  const RECENT_DAYS = 7;
 
   // Génération de la liste
   const container = document.getElementById("projects");
   const search = document.getElementById("search");
   const empty = document.getElementById("empty");
-
-  // Métadonnées chargées en asynchrone
-  const icons = {};
-  const pushedAt = {};
 
   const relative = new Intl.RelativeTimeFormat("fr", { numeric: "auto" });
 
@@ -187,110 +247,199 @@
     return "à l'instant";
   }
 
-  async function loadIcon(project) {
-    const base = `https://${username}.github.io/${project}/`;
-    try {
-      const html = await (await fetch(base)).text();
-      const doc = new DOMParser().parseFromString(html, "text/html");
-      const link = doc.querySelector('link[rel~="icon"]');
-      if (link) return new URL(link.getAttribute("href"), base).href;
-    } catch {}
-    return new URL("favicon.ico", base).href;
+  function normalize(text) {
+    return text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
   }
 
-  async function loadPushedAt() {
-    const cacheKey = "repos-pushed-at";
+  // Cache local, pour un affichage immédiat aux visites suivantes
+  function readCache(key) {
     try {
-      const cached = JSON.parse(localStorage.getItem(cacheKey));
-      if (cached && Date.now() - cached.time < 10 * 60 * 1000) {
-        return cached.data;
-      }
+      return JSON.parse(localStorage.getItem(key));
+    } catch {
+      return null;
+    }
+  }
+
+  function writeCache(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
     } catch {}
+  }
+
+  async function loadPage(project) {
+    const base = `https://${username}.github.io/${project.id}/`;
+    const response = await fetch(base);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const doc = new DOMParser()
+      .parseFromString(await response.text(), "text/html");
+    const meta = name =>
+      doc.querySelector(`meta[name="${name}"]`)?.content.trim();
+    const icon = doc.querySelector('link[rel~="icon"]')?.getAttribute("href");
+    return {
+      title: doc.title.trim(),
+      description: meta("description"),
+      color: meta("theme-color"),
+      icon: new URL(icon || "favicon.ico", base).href
+    };
+  }
+
+  async function loadRepos() {
+    const cached = readCache("hub-repos");
+    if (cached && Date.now() - cached.time < 10 * 60 * 1000) {
+      return cached.data;
+    }
 
     const response = await fetch(
       `https://api.github.com/users/${username}/repos?per_page=100`
     );
-    if (!response.ok) return {};
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = Object.fromEntries(
-      (await response.json()).map(repo => [repo.name, repo.pushed_at])
+      (await response.json()).map(repo => [
+        repo.name,
+        { pushedAt: repo.pushed_at, createdAt: repo.created_at }
+      ])
     );
-    try {
-      localStorage.setItem(cacheKey, JSON.stringify({ time: Date.now(), data }));
-    } catch {}
+    writeCache("hub-repos", { time: Date.now(), data });
     return data;
   }
 
-  function createIcon(project) {
-    const fallback = document.createElement("span");
-    fallback.className = "icon icon-fallback";
-    fallback.textContent = project[0];
-
-    if (!icons[project]) return fallback;
-
-    const img = document.createElement("img");
-    img.className = "icon";
-    img.src = icons[project];
-    img.alt = "";
-    img.onerror = () => img.replaceWith(fallback);
-    return img;
+  function element(tag, className, text = "") {
+    const node = document.createElement(tag);
+    node.className = className;
+    node.textContent = text;
+    return node;
   }
 
-  function renderProjects(query = "") {
-    container.replaceChildren();
+  // Chaque carte est créée une seule fois, puis mise à jour sur place
+  function createCard(project) {
+    const link = element("a", "card");
+    link.href = `https://${username}.github.io/${project.id}/`;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
 
-    const filtered = projects.filter(project =>
-      project.toLowerCase().includes(query.toLowerCase())
+    const header = document.createElement("header");
+    const card = {
+      project,
+      link,
+      icon: element("span", "icon icon-fallback", project.id[0]),
+      title: element("h2", ""),
+      badge: element("span", "badge"),
+      description: element("p", "description"),
+      updated: element("small", "updated")
+    };
+    card.badge.hidden = true;
+    header.append(card.icon, card.title);
+    const meta = element("div", "meta");
+    meta.append(card.updated, card.badge);
+    link.append(
+      header,
+      card.description,
+      meta,
+      element("span", "action", "Ouvrir le projet ↗")
     );
-
-    filtered.forEach(project => {
-      const link = document.createElement("a");
-      link.className = "card";
-      link.href =
-        `https://${username}.github.io/${project}/`;
-
-      const header = document.createElement("header");
-      const title = document.createElement("h2");
-      title.textContent = project;
-      header.append(createIcon(project), title);
-
-      const updated = document.createElement("small");
-      updated.className = "updated";
-      if (pushedAt[project]) {
-        const date = new Date(pushedAt[project]);
-        updated.textContent = `Mis à jour ${formatRelative(date)}`;
-        updated.title = date.toLocaleString("fr-FR");
-      }
-
-      const action = document.createElement("span");
-      action.textContent = "Ouvrir le projet ↗";
-
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-      link.append(header, updated, action);
-
-      container.appendChild(link);
-    });
-
-    empty.hidden = filtered.length > 0;
+    updatePage(card, {});
+    return card;
   }
 
-  search.addEventListener("input", () => {
-    renderProjects(search.value);
+  function updateIcon(card, url) {
+    if (!url || card.iconUrl === url) return;
+    card.iconUrl = url;
+    const img = element("img", "icon");
+    img.alt = "";
+    // L'initiale reste affichée tant que l'image n'est pas prête
+    img.onload = () => {
+      if (card.iconUrl !== url) return;
+      card.icon.replaceWith(img);
+      card.icon = img;
+    };
+    img.src = url;
+  }
+
+  function updatePage(card, page) {
+    const { project } = card;
+    const title = page.title || project.id;
+    // « Nom — sous-titre » : seul le nom est affiché
+    const name = title.split(" — ")[0];
+    let description = page.description || project.description || "";
+
+    // « Nom : description » : inutile de répéter le nom
+    for (const separator of [" : ", " — "]) {
+      if (description.startsWith(name + separator)) {
+        description = description.slice(name.length + separator.length);
+        description = description.charAt(0).toUpperCase() + description.slice(1);
+      }
+    }
+
+    card.title.textContent = name;
+    card.description.textContent = description;
+    card.description.title = description;
+    card.description.hidden = !description;
+    card.link.style.setProperty(
+      "--accent", project.color || page.color || "#58a6ff"
+    );
+    card.searchText = normalize(`${project.id} ${title} ${description}`);
+    updateIcon(card, page.icon);
+  }
+
+  function updateRepo(card, repo) {
+    if (!repo) return;
+    const pushed = new Date(repo.pushedAt);
+    card.pushedAt = pushed.getTime();
+    card.updated.textContent = `Mis à jour ${formatRelative(pushed)}`;
+    card.updated.title = pushed.toLocaleString("fr-FR");
+
+    const isNew = Date.now() - new Date(repo.createdAt) < NEW_DAYS * DAY;
+    const isRecent = Date.now() - pushed < RECENT_DAYS * DAY;
+    card.badge.textContent = isNew ? "Nouveau" : "Récent";
+    card.badge.hidden = !isNew && !isRecent;
+  }
+
+  function sortCards() {
+    const sorted = [...cards]
+      .sort((a, b) => (b.pushedAt || 0) - (a.pushedAt || 0));
+    if (sorted.every((card, i) => container.children[i] === card.link)) return;
+
+    // Déplacer une carte lui fait perdre le focus clavier : on le rétablit
+    const focused = document.activeElement;
+    container.append(...sorted.map(card => card.link));
+    if (container.contains(focused)) focused.focus({ preventScroll: true });
+  }
+
+  function applyRepos(repos) {
+    cards.forEach(card => updateRepo(card, repos[card.project.id]));
+    sortCards();
+  }
+
+  function filterCards() {
+    const query = normalize(search.value.trim());
+    cards.forEach(card => {
+      card.link.hidden = !card.searchText.includes(query);
+    });
+    empty.hidden = cards.some(card => !card.link.hidden);
+  }
+
+  const cards = projects.map(createCard);
+  container.append(...cards.map(card => card.link));
+
+  // Dernières données connues, puis actualisation
+  const pages = readCache("hub-pages") || {};
+  cards.forEach(card => updatePage(card, pages[card.project.id] || {}));
+  applyRepos(readCache("hub-repos")?.data || {});
+  filterCards();
+
+  search.addEventListener("input", filterCards);
+
+  cards.forEach(async card => {
+    try {
+      const page = await loadPage(card.project);
+      pages[card.project.id] = page;
+      writeCache("hub-pages", pages);
+      updatePage(card, page);
+      filterCards();
+    } catch {}
   });
 
-  renderProjects();
-
-  projects.forEach(async project => {
-    icons[project] = await loadIcon(project);
-    renderProjects(search.value);
-  });
-
-  loadPushedAt()
-    .then(data => {
-      Object.assign(pushedAt, data);
-      renderProjects(search.value);
-    })
-    .catch(() => {});
+  loadRepos().then(applyRepos).catch(() => {});
 </script>
 </body>
 </html>
