@@ -8,6 +8,14 @@
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#0d1117">
   <title>Krazy Hub</title>
+  <meta name="description" content="Tous les projets Krazy au même endroit.">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="fr_FR">
+  <meta property="og:title" content="Krazy Hub">
+  <meta property="og:description" content="Tous les projets Krazy au même endroit.">
+  <meta property="og:url" content="https://krazykays.github.io/krazyhub/">
+  <meta property="og:image" content="https://krazykays.github.io/krazyhub/icon-512.png">
+  <meta name="twitter:card" content="summary">
 
   <style>
     body {
@@ -27,15 +35,10 @@
       margin-bottom: 8px;
     }
 
-    .subtitle {
-      color: #8b949e;
-      margin-bottom: 30px;
-    }
-
     #projects {
       display: grid;
       grid-template-columns:
-        repeat(auto-fit, minmax(230px, 1fr));
+        repeat(auto-fill, minmax(230px, 1fr));
       gap: 16px;
     }
 
@@ -137,7 +140,7 @@
       width: 100%;
       box-sizing: border-box;
       padding: 12px;
-      margin-bottom: 20px;
+      margin-bottom: 12px;
       border-radius: 8px;
       border: 1px solid #30363d;
       background: #161b22;
@@ -149,11 +152,37 @@
       color: #8b949e;
     }
 
-    footer {
-      margin-top: 40px;
-      color: #8b949e;
-      font-size: 13px;
-      text-align: center;
+    #filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 20px;
+    }
+
+    #filters button {
+      padding: 8px 14px;
+      border: 1px solid #30363d;
+      border-radius: 999px;
+      background: #161b22;
+      color: #e6edf3;
+      font: inherit;
+      font-size: 14px;
+      cursor: pointer;
+    }
+
+    #filters button:hover {
+      border-color: #58a6ff;
+    }
+
+    #filters button[aria-pressed="true"] {
+      border-color: #58a6ff;
+      background: #58a6ff;
+      color: #0d1117;
+    }
+
+    #filters button:focus-visible {
+      outline: 2px solid #e6edf3;
+      outline-offset: 2px;
     }
   </style>
 </head>
@@ -169,6 +198,8 @@
       aria-label="Rechercher un projet"
     >
 
+    <div id="filters" role="group" aria-label="Filtrer par catégorie"></div>
+
     <section id="projects"></section>
     <p id="empty" hidden>Aucun projet trouvé.</p>
 
@@ -180,42 +211,49 @@
 
   // Le titre, la description, l'icône et la couleur (theme-color) sont lus
   // dans la page de chaque projet. Ici, on peut ajouter :
+  // - category : génère les boutons de filtre ;
   // - description : utilisée si la page du projet n'en fournit pas ;
   // - color : remplace theme-color s'il est absent ou peu visible sur la carte.
   const projects = [
     {
       id: "kattak",
+      category: "Action",
       color: "#f0524a",
       description: "Ramassez des pépites dans l'arène et invoquez des compagnons animaux aux pouvoirs variés."
     },
-    { id: "krazydartapp", color: "#35c4e8" },
+    { id: "krazydartapp", category: "Outils", color: "#35c4e8" },
     {
       id: "ktyper",
+      category: "Action",
       color: "#f5b82e",
       description: "Tapez les mots qui flottent dans le ciel pour gagner de l'Essence et invoquer des créatures."
     },
-    { id: "krazymap", color: "#4d9bf0" },
-    { id: "krazyverse", color: "#d9a066" },
+    { id: "krazymap", category: "Découverte", color: "#4d9bf0" },
+    { id: "krazyverse", category: "Découverte", color: "#d9a066" },
     {
       id: "krazygrid",
+      category: "Roguelite",
       color: "#f472b6",
       description: "Un roguelite de formes géométriques, de pièces et de casse-têtes."
     },
     {
       id: "krazytroopers",
+      category: "Stratégie",
       color: "#7fae5a",
       description: "Recrutez une escouade, équipez-la et menez-la au combat."
     },
-    { id: "krazyboard", color: "#ff8a5c" },
+    { id: "krazyboard", category: "Roguelite", color: "#ff8a5c" },
     {
       id: "krazystory",
+      category: "Outils",
       color: "#2dd4a7",
       description: "L'aide-mémoire d'un web novel : personnages, univers et chronologie."
     },
-    { id: "krazyrpg", color: "#5fc94f" },
-    { id: "krazyidle", color: "#a78bfa" },
+    { id: "krazyrpg", category: "Stratégie", color: "#5fc94f" },
+    { id: "krazyidle", category: "Stratégie", color: "#a78bfa" },
     {
       id: "krazyspell",
+      category: "Action",
       color: "#f59331",
       description: "Incarnez un mage et défendez sa tour contre des hordes de monstres."
     }
@@ -223,12 +261,13 @@
 
   const DAY = 24 * 60 * 60 * 1000;
   const NEW_DAYS = 30;
-  const RECENT_DAYS = 7;
 
   // Génération de la liste
   const container = document.getElementById("projects");
   const search = document.getElementById("search");
   const empty = document.getElementById("empty");
+  const filters = document.getElementById("filters");
+  let activeCategory = "";
 
   const relative = new Intl.RelativeTimeFormat("fr", { numeric: "auto" });
 
@@ -330,6 +369,7 @@
       description: element("p", "description"),
       updated: element("small", "updated")
     };
+    card.badge.textContent = "Nouveau";
     card.badge.hidden = true;
     header.append(card.icon, card.title);
     const meta = element("div", "meta");
@@ -380,7 +420,9 @@
     card.link.style.setProperty(
       "--accent", project.color || page.color || "#58a6ff"
     );
-    card.searchText = normalize(`${project.id} ${title} ${description}`);
+    card.searchText = normalize(
+      `${project.id} ${title} ${description} ${project.category || ""}`
+    );
     updateIcon(card, page.icon);
   }
 
@@ -392,9 +434,7 @@
     card.updated.title = pushed.toLocaleString("fr-FR");
 
     const isNew = Date.now() - new Date(repo.createdAt) < NEW_DAYS * DAY;
-    const isRecent = Date.now() - pushed < RECENT_DAYS * DAY;
-    card.badge.textContent = isNew ? "Nouveau" : "Récent";
-    card.badge.hidden = !isNew && !isRecent;
+    card.badge.hidden = !isNew;
   }
 
   function sortCards() {
@@ -416,11 +456,34 @@
   function filterCards() {
     const query = normalize(search.value.trim());
     cards.forEach(card => {
-      card.link.hidden = !card.searchText.includes(query);
+      const inCategory =
+        !activeCategory || card.project.category === activeCategory;
+      card.link.hidden = !inCategory || !card.searchText.includes(query);
     });
     empty.hidden = cards.some(card => !card.link.hidden);
   }
 
+  function createFilters() {
+    const categories = [
+      ...new Set(projects.map(project => project.category).filter(Boolean))
+    ].sort((a, b) => a.localeCompare(b, "fr"));
+
+    for (const category of ["", ...categories]) {
+      const button = element("button", "", category || "Tous");
+      button.type = "button";
+      button.setAttribute("aria-pressed", category === activeCategory);
+      button.addEventListener("click", () => {
+        activeCategory = category;
+        for (const other of filters.children) {
+          other.setAttribute("aria-pressed", other === button);
+        }
+        filterCards();
+      });
+      filters.append(button);
+    }
+  }
+
+  createFilters();
   const cards = projects.map(createCard);
   container.append(...cards.map(card => card.link));
 
